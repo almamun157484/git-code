@@ -4,7 +4,7 @@
 // @version      2.0
 // @description  একাধিক Gmail অ্যাকাউন্টের মেইল ও কোড GitHub Pages সাইটে দেখায়
 // @match        https://mail.google.com/*
-// @match        https://YOURNAME.github.io/*
+// @match        https://almamun157484.github.io/git-code/*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_addValueChangeListener
