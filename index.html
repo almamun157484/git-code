@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gmail Code Viewer</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#202124; --muted:#6b7280; --line:#e5e7eb; --accent:#188038; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16181d; --card:#1f2229; --text:#e8eaed; --muted:#9aa0a6; --line:#2d3139; --accent:#81c995; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Noto Sans Bengali", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 14px 40px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .bar { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  select { flex:1; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:14px; }
+  #status { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .mail { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .mail.unread { border-left: 4px solid #1a73e8; }
+  .top { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
+  .subject { font-weight:600; margin:3px 0; }
+  .snippet { font-size:13px; color:var(--muted); word-break:break-word; }
+  .code { display:flex; align-items:center; gap:10px; margin-top:8px; }
+  .code b { font-size:24px; letter-spacing:4px; color:var(--accent); }
+  button { cursor:pointer; border:0; border-radius:6px; padding:6px 12px; background:#1a73e8; color:#fff; font-size:13px; }
+  button.light { background:var(--line); color:var(--text); }
+  .warn { background:var(--card); border:1px dashed var(--line); border-radius:10px; padding:16px; font-size:14px; line-height:1.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📬 Gmail Code Viewer</h1>
+  <div class="bar">
+    <select id="acc" aria-label="Gmail অ্যাকাউন্ট"></select>
+    <button id="forget" class="light">মুছুন</button>
+  </div>
+  <div id="status">Tampermonkey স্ক্রিপ্টের সাথে সংযোগ হচ্ছে...</div>
+  <div id="list"></div>
+</main>
+<script>
+  const list = document.getElementById('list');
+  const status = document.getElementById('status');
+  const sel = document.getElementById('acc');
+  let connected = false;
+  let data = { accounts: {} };
+
+  function warn(msg) {
+    list.textContent = '';
+    const w = document.createElement('div'); w.className = 'warn'; w.textContent = msg; list.append(w);
+  }
+
+  function fillSelect() {
+    const emails = Object.keys(data.accounts).sort((a, b) => data.accounts[b].updated - data.accounts[a].updated);
+    const saved = localStorage.getItem('selectedAccount');
+    const current = sel.value || saved;
+    sel.textContent = '';
+    emails.forEach((e) => { const o = document.createElement('option'); o.value = e; o.textContent = e; sel.append(o); });
+    if (emails.includes(current)) sel.value = current;
+    else if (emails.length) sel.value = emails[0];
+  }
+
+  function render() {
+    fillSelect();
+    const acc = data.accounts[sel.value];
+    if (!acc) {
+      status.textContent = 'এখনও কোনো ডেটা আসেনি।';
+      warn('Gmail ইনবক্স একটা ট্যাবে খুলুন (যে অ্যাকাউন্টের কোড দেখতে চান সেটা)। Tampermonkey স্ক্রিপ্ট চালু আছে কিনা দেখুন।');
+      return;
+    }
+    status.textContent = 'শেষ আপডেট: ' + new Date(acc.updated).toLocaleTimeString();
+    list.textContent = '';
+    for (const m of acc.mails) {
+      const d = document.createElement('div');
+      d.className = 'mail' + (m.unread ? ' unread' : '');
+      const top = document.createElement('div'); top.className = 'top';
+      const f = document.createElement('span'); f.textContent = m.from;
+      const t = document.createElement('span'); t.textContent = m.time;
+      top.append(f, t);
+      const s = document.createElement('div'); s.className = 'subject'; s.textContent = m.subject;
+      const p = document.createElement('div'); p.className = 'snippet'; p.textContent = m.snippet;
+      d.append(top, s, p);
+      if (m.code) {
+        const row = document.createElement('div'); row.className = 'code';
+        const c = document.createElement('b'); c.textContent = m.code;
+        const btn = document.createElement('button'); btn.textContent = 'কপি';
+        btn.onclick = async () => { await navigator.clipboard.writeText(m.code); btn.textContent = 'কপি হয়েছে ✓'; };
+        row.append(c, btn); d.append(row);
+      }
+      list.append(d);
+    }
+  }
+
+  sel.onchange = () => { localStorage.setItem('selectedAccount', sel.value); render(); };
+  document.getElementById('forget').onclick = () => {
+    if (!sel.value) return;
+    window.postMessage({ source: 'gmail-code-page', type: 'forget', email: sel.value }, '*');
+  };
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.source !== 'gmail-code-viewer') return;
+    connected = true;
+    data = e.data.payload && e.data.payload.accounts ? e.data.payload : { accounts: {} };
+    render();
+  });
+
+  window.postMessage({ source: 'gmail-code-page', type: 'request' }, '*');
+  setTimeout(() => {
+    if (!connected) {
+      status.textContent = '';
+      warn('Tampermonkey স্ক্রিপ্ট সনাক্ত হয়নি। স্ক্রিপ্টে @match লাইনে নিজের GitHub Pages URL বসিয়েছেন কিনা দেখুন, তারপর পেজ রিলোড করুন।');
+    }
+  }, 2500);
+</script>
+</body>
+</html>
